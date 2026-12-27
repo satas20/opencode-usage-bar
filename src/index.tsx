@@ -37,6 +37,8 @@
  */
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { createMemo, createSignal, For, Show } from "solid-js"
+import { execFile } from "node:child_process"
+import { createHash } from "node:crypto"
 import { readFile, writeFile, mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
@@ -354,17 +356,18 @@ const anthropicProvider: Provider = {
   statusUrl: "https://status.anthropic.com/api/v2/status.json",
   async fetchUsage(cfg) {
     let token: string | undefined
+    let oauth: { accessToken?: string; expiresAt?: number } | undefined
     try {
       const path = expandTilde(cfg.credentialsPath ?? join(homedir(), ".claude", ".credentials.json"))
       const creds = JSON.parse(await readFile(path, "utf8")) as {
-        claudeAiOauth?: { accessToken?: string; expiresAt?: number }
+        claudeAiOauth?: typeof oauth
       }
-      const oauth = creds.claudeAiOauth
-      if (oauth?.accessToken && !(oauth.expiresAt && Date.now() >= oauth.expiresAt))
-        token = oauth.accessToken
+      oauth = creds.claudeAiOauth
     } catch {
-      // fall through to opencode auth
+      oauth = await claudeKeychainCredential()
     }
+    if (oauth?.accessToken && !(oauth.expiresAt && Date.now() >= oauth.expiresAt))
+      token = oauth.accessToken
     if (!token) {
       const entry = await opencodeAuth("anthropic")
       if (entry?.access && !(entry.expires && Date.now() >= entry.expires)) token = entry.access
@@ -400,6 +403,37 @@ const anthropicProvider: Provider = {
     windows.sort((a, b) => Number(b.category === "5h") - Number(a.category === "5h"))
     return windows.length > 0 ? windows : null
   },
+}
+
+/** Claude Code stores its macOS OAuth credential in Keychain by default. */
+async function claudeKeychainCredential(): Promise<
+  { accessToken?: string; expiresAt?: number } | undefined
+> {
+  if (process.platform !== "darwin") return
+
+  const configDir =
+    process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR
+  const service = configDir
+    ? `Claude Code-credentials-${createHash("sha256").update(configDir.normalize("NFC")).digest("hex").slice(0, 8)}`
+    : "Claude Code-credentials"
+  const account = process.env.USER
+  if (!account) return
+
+  const raw = await new Promise<string | undefined>((resolve) => {
+    execFile(
+      "/usr/bin/security",
+      ["find-generic-password", "-a", account, "-w", "-s", service],
+      { encoding: "utf8", timeout: 5_000, maxBuffer: 1_000_000 },
+      (error, stdout) => resolve(error ? undefined : stdout.trim()),
+    )
+  })
+  if (!raw) return
+  try {
+    return (JSON.parse(raw) as { claudeAiOauth?: { accessToken?: string; expiresAt?: number } })
+      .claudeAiOauth
+  } catch {
+    return
+  }
 }
 
 /** ChatGPT Plus/Pro (Codex) — reads the Codex CLI login and asks the wham

@@ -131,7 +131,7 @@ calls the same `/api/go/status` endpoint the Console `Go` page uses.
 
 | Provider | Credentials (first match wins) | Usage endpoint | Status endpoint | Windows |
 |---|---|---|---|---|
-| `anthropic` | Claude Code's `~/.claude/.credentials.json` → opencode's auth store | `api.anthropic.com/api/oauth/usage` | `status.anthropic.com` | 5h session, 7d all-models, 7d per-model |
+| `anthropic` | Claude Code's macOS Keychain or `~/.claude/.credentials.json` → opencode's auth store | `api.anthropic.com/api/oauth/usage` | `status.anthropic.com` | 5h session, 7d all-models, 7d per-model |
 | `openai` | Codex CLI's `~/.codex/auth.json` → opencode's auth store | `chatgpt.com/backend-api/wham/usage` | `status.openai.com` | 5h session, 7d weekly |
 | `opencode` | opencode's Console account login (`/connect`); v2 credential store → legacy auth store | `opencode.ai/console/api/go/status` | — | 5h rolling, UTC week, paid period |
 
